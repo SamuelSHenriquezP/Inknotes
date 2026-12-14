@@ -41,7 +41,6 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
   bool _isChecklistMode = false;
 
   bool _initialized = false;
-  NoteModel? _note;
 
   @override
   void initState() {
@@ -55,40 +54,23 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (!_initialized) {
-      final controller = Provider.of<NotesController>(context, listen: false);
+      final controller = context.watch<NotesController>();
+      if (controller.isLoading) return;
       final themeController = Provider.of<ThemeController>(
         context,
         listen: false,
       );
-      _note = controller.notes.where((n) => n.id == widget.noteId).firstOrNull;
-      if (_note != null) {
-        _titleCtrl.text = _note!.title;
+      final note = controller.notes
+          .where((n) => n.id == widget.noteId)
+          .firstOrNull;
+      if (note != null) {
+        _titleCtrl.text = note.title;
 
-        // Limpieza automática de delimitadores residuales (==, **, *) y restauración de estilos limpios
-        if (_note!.content.contains('==') || _note!.content.contains('*')) {
-          final cleaned = cleanMarkdownDelimiters(
-            _note!.content,
-            existing: _note!.highlights,
-          );
-          _note = _note!.copyWith(
-            content: cleaned.text,
-            highlights: cleaned.highlights,
-          );
-          controller.updateNote(_note!);
-        }
-
-        _contentCtrl.text = _note!.content;
-        _contentCtrl.setHighlights(_note!.highlights);
+        _contentCtrl.text = note.content;
+        _contentCtrl.setHighlights(note.highlights);
         _contentCtrl.setIsDark(themeController.isDarkMode);
 
-        _undoManager.initialize(
-          EditorHistoryEntry(
-            title: _titleCtrl.text,
-            content: _contentCtrl.text,
-            selection: _contentCtrl.selection,
-            highlights: List.from(_contentCtrl.highlights),
-          ),
-        );
+        _undoManager.initialize(_captureEditorState());
       }
       _initialized = true;
     }
@@ -105,25 +87,27 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
     super.dispose();
   }
 
-  void _onTextChanged(NotesController controller, {bool immediate = false}) {
-    if (_note == null || _isApplyingUndoRedo) return;
-    final latest =
-        controller.notes.where((n) => n.id == widget.noteId).firstOrNull ??
-        _note!;
-    final updated = latest.copyWith(
-      title: _titleCtrl.text,
-      content: _contentCtrl.text,
-      highlights: _contentCtrl.highlights,
-    );
-    _note = updated;
-    controller.updateNote(updated);
-
-    final currentEntry = EditorHistoryEntry(
+  EditorHistoryEntry _captureEditorState() => EditorHistoryEntry(
       title: _titleCtrl.text,
       content: _contentCtrl.text,
       selection: _contentCtrl.selection,
       highlights: List.from(_contentCtrl.highlights),
     );
+
+  void _onTextChanged(NotesController controller, {bool immediate = false}) {
+    if (_isApplyingUndoRedo) return;
+    final latest = controller.notes
+        .where((n) => n.id == widget.noteId)
+        .firstOrNull;
+    if (latest == null) return;
+    final updated = latest.copyWith(
+      title: _titleCtrl.text,
+      content: _contentCtrl.text,
+      highlights: _contentCtrl.highlights,
+    );
+    controller.updateNote(updated);
+
+    final currentEntry = _captureEditorState();
 
     if (immediate) {
       _typingDebounce?.cancel();
@@ -139,12 +123,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
   void _handleUndo(NotesController controller) {
     _typingDebounce?.cancel();
     // Guardar el estado actual antes de deshacer si había algo pendiente de tipeo
-    final currentEntry = EditorHistoryEntry(
-      title: _titleCtrl.text,
-      content: _contentCtrl.text,
-      selection: _contentCtrl.selection,
-      highlights: List.from(_contentCtrl.highlights),
-    );
+    final currentEntry = _captureEditorState();
     _undoManager.pushSnapshot(currentEntry);
 
     final previous = _undoManager.undo();
@@ -185,32 +164,54 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
       extentOffset: safeExtent,
     );
 
-    if (_note != null) {
-      final updated = _note!.copyWith(
+    final latest = controller.notes
+        .where((n) => n.id == widget.noteId)
+        .firstOrNull;
+    if (latest != null) {
+      controller.updateNote(latest.copyWith(
         title: entry.title,
         content: entry.content,
-        highlights: entry.highlights,
-        updatedAt: DateTime.now(),
-      );
-      _note = updated;
-      controller.updateNote(updated);
+        highlights: _contentCtrl.highlights,
+      ));
       setState(() {});
     }
 
     _isApplyingUndoRedo = false;
   }
 
-  void _cleanupIfEmpty(NotesController controller) {
-    final title = _titleCtrl.text.trim();
-    final content = _contentCtrl.text.trim();
-    if (_note != null &&
-        title.isEmpty &&
-        content.isEmpty &&
-        _note!.attachments.isEmpty) {
-      controller.permanentlyDeleteNote(_note!.id);
-    } else if (title.isNotEmpty || content.isNotEmpty) {
-      controller.addHistorySnapshot(widget.noteId);
+  Future<void> _showHistory(NotesController controller) async {
+    final restored = await NoteHistorySheet.show(context, noteId: widget.noteId);
+    if (!mounted || restored != true) return;
+    final note = controller.notes
+        .where((n) => n.id == widget.noteId)
+        .firstOrNull;
+    if (note == null) return;
+
+    _typingDebounce?.cancel();
+    _undoManager.pushSnapshot(_captureEditorState());
+    _titleCtrl.text = note.title;
+    _contentCtrl.value = TextEditingValue(
+      text: note.content,
+      selection: TextSelection.collapsed(offset: note.content.length),
+    );
+    _contentCtrl.setHighlights(note.highlights);
+    _undoManager.pushSnapshot(_captureEditorState());
+    setState(() {});
+  }
+
+  void _finishEditing(NotesController controller) {
+    final note = controller.notes
+        .where((n) => n.id == widget.noteId)
+        .firstOrNull;
+    if (note != null) {
+      final hasText = note.title.trim().isNotEmpty || note.content.trim().isNotEmpty;
+      if (hasText) {
+        controller.addHistorySnapshot(note.id);
+      } else if (note.attachments.isEmpty) {
+        controller.permanentlyDeleteNote(note.id);
+      }
     }
+    unawaited(controller.flushPendingChanges());
   }
 
   void _toggleChecklistLineAt(int lineIndex, NotesController controller) {
@@ -248,49 +249,6 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
     _quickTaskCtrl.clear();
     _onTextChanged(controller, immediate: true);
     setState(() {});
-  }
-
-  Widget _buildTagsAndChecklistBar({
-    required BuildContext context,
-    required NoteModel note,
-    required NotesController notesController,
-    required ThemeController themeController,
-  }) {
-    final progress = WriterTextFormatter.checklistProgress(_contentCtrl.text);
-    return Wrap(
-      spacing: 8,
-      runSpacing: 4,
-      crossAxisAlignment: WrapCrossAlignment.center,
-      children: [
-        ActionChip(
-          avatar: Icon(
-            _isChecklistMode ? Icons.edit_note : Icons.checklist,
-            size: 18,
-          ),
-          label: Text(
-            _isChecklistMode
-                ? 'Editar texto'
-                : 'Tareas ${progress.checked}/${progress.total}',
-          ),
-          onPressed: () {
-            _contentFocus.unfocus();
-            setState(() => _isChecklistMode = !_isChecklistMode);
-          },
-        ),
-        ActionChip(
-          avatar: const Icon(Icons.tag, size: 18),
-          label: const Text('Etiquetas'),
-          onPressed: () => TagManagerSheet.show(context, noteId: note.id),
-        ),
-        for (final tag in note.tags)
-          Chip(
-            label: Text(
-              '#$tag',
-              style: TextStyle(color: themeController.textSecondary),
-            ),
-          ),
-      ],
-    );
   }
 
   Widget _buildInteractiveChecklistView({
@@ -350,8 +308,12 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
   void _insertPrefix(String prefix, NotesController controller) {
     final selection = _contentCtrl.selection;
     final text = _contentCtrl.text;
-    final start = selection.start >= 0 ? selection.start : text.length;
-    final end = selection.end >= 0 ? selection.end : text.length;
+    final start = selection.isValid
+        ? selection.start.clamp(0, text.length)
+        : text.length;
+    final end = selection.isValid
+        ? selection.end.clamp(start, text.length)
+        : text.length;
 
     final needLeadingNewline =
         (start > 0 && !text.substring(0, start).endsWith('\n'));
@@ -419,7 +381,8 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
   Future<void> _pickImage(NotesController controller) async {
     try {
       final result = await FilePicker.platform.pickFiles(type: FileType.image);
-      if (result != null &&
+      if (mounted &&
+          result != null &&
           result.files.isNotEmpty &&
           result.files.first.path != null) {
         final path = result.files.first.path!;
@@ -431,11 +394,6 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
           createdAt: DateTime.now(),
         );
         controller.addAttachment(widget.noteId, attachment);
-        setState(() {
-          _note = controller.notes
-              .where((n) => n.id == widget.noteId)
-              .firstOrNull;
-        });
       }
     } catch (_) {}
   }
@@ -447,11 +405,6 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
     final attachment = await DrawingSheet.show(context, isDark: isDark);
     if (attachment != null && mounted) {
       controller.addAttachment(widget.noteId, attachment);
-      setState(() {
-        _note = controller.notes
-            .where((n) => n.id == widget.noteId)
-            .firstOrNull;
-      });
     }
   }
 
@@ -536,18 +489,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
               const SizedBox(height: 14),
               TextButton.icon(
                 onPressed: () {
-                  final text = _contentCtrl.text;
-                  final stripped = stripHighlightDelimiters(text);
-                  _contentCtrl.value = TextEditingValue(
-                    text: stripped,
-                    selection: TextSelection.collapsed(
-                      offset: _contentCtrl.selection.start.clamp(
-                        0,
-                        stripped.length,
-                      ),
-                    ),
-                  );
-                  controller.updateHighlights(widget.noteId, []);
+                  _contentCtrl.setHighlights(const []);
                   _onTextChanged(controller, immediate: true);
                   Navigator.of(context).pop();
                 },
@@ -569,13 +511,22 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
     );
   }
 
-  void _switchFolder(NotesController controller, bool isDark) {
+  void _switchFolder(
+    NotesController controller,
+    bool isDark,
+    String? currentFolderId,
+  ) {
     final theme = Provider.of<ThemeController>(context, listen: false);
+    final folders = controller.folders;
     showModalBottomSheet(
       context: context,
+      isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (_) => Container(
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+      builder: (ctx) => Container(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.of(ctx).size.height * 0.78,
+        ),
+        padding: const EdgeInsets.fromLTRB(20, 16, 20, 12),
         decoration: BoxDecoration(
           color: theme.surfaceCard,
           borderRadius: const BorderRadius.vertical(
@@ -610,77 +561,76 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
                 ),
               ),
               const SizedBox(height: 12),
-              // Opción para dejar la nota en la raíz (sin carpeta)
-              ListTile(
-                leading: Container(
-                  width: 34,
-                  height: 34,
-                  decoration: BoxDecoration(
-                    color: theme.surfaceElevated,
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Icon(
-                    Icons.description_outlined,
-                    color: theme.textPrimary,
-                    size: 18,
-                  ),
+              Flexible(
+                child: ListView(
+                  shrinkWrap: true,
+                  physics: const BouncingScrollPhysics(),
+                  children: [
+                    // Opción para dejar la nota en la raíz (sin carpeta)
+                    ListTile(
+                      leading: Container(
+                        width: 34,
+                        height: 34,
+                        decoration: BoxDecoration(
+                          color: theme.surfaceElevated,
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Icon(
+                          Icons.description_outlined,
+                          color: theme.textPrimary,
+                          size: 18,
+                        ),
+                      ),
+                      title: Text(
+                        'Notas principales (sin carpeta)',
+                        style: TextStyle(
+                          fontWeight:
+                              (currentFolderId == null || currentFolderId.isEmpty)
+                              ? FontWeight.w700
+                              : FontWeight.w500,
+                          color: theme.textPrimary,
+                        ),
+                      ),
+                      trailing: (currentFolderId == null || currentFolderId.isEmpty)
+                          ? const Icon(Icons.check_rounded, size: 20)
+                          : null,
+                      onTap: () {
+                        controller.moveNoteToFolder(widget.noteId, null);
+                        Navigator.of(ctx).pop();
+                      },
+                    ),
+                    ...folders.map((f) {
+                      final isCurrent = currentFolderId == f.id;
+                      return ListTile(
+                        leading: Container(
+                          width: 34,
+                          height: 34,
+                          decoration: BoxDecoration(
+                            color: theme.surfaceElevated,
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Icon(f.iconData, color: theme.textPrimary, size: 18),
+                        ),
+                        title: Text(
+                          f.name,
+                          style: TextStyle(
+                            fontWeight: isCurrent ? FontWeight.w700 : FontWeight.w500,
+                            color: theme.textPrimary,
+                          ),
+                        ),
+                        trailing: isCurrent
+                            ? const Icon(Icons.check_rounded, size: 20)
+                            : null,
+                        onTap: () {
+                          controller.moveNoteToFolder(widget.noteId, f.id);
+                          Navigator.of(ctx).pop();
+                        },
+                      );
+                    }),
+                    const SizedBox(height: 6),
+                  ],
                 ),
-                title: Text(
-                  'Notas principales (sin carpeta)',
-                  style: TextStyle(
-                    fontWeight:
-                        (_note?.folderId == null || _note!.folderId!.isEmpty)
-                        ? FontWeight.w700
-                        : FontWeight.w500,
-                    color: theme.textPrimary,
-                  ),
-                ),
-                trailing: (_note?.folderId == null || _note!.folderId!.isEmpty)
-                    ? const Icon(Icons.check_rounded, size: 20)
-                    : null,
-                onTap: () {
-                  controller.moveNoteToFolder(widget.noteId, null);
-                  setState(() {
-                    _note = controller.notes
-                        .where((n) => n.id == widget.noteId)
-                        .firstOrNull;
-                  });
-                  Navigator.of(context).pop();
-                },
               ),
-              ...controller.folders.map((f) {
-                final isCurrent = _note?.folderId == f.id;
-                return ListTile(
-                  leading: Container(
-                    width: 34,
-                    height: 34,
-                    decoration: BoxDecoration(
-                      color: theme.surfaceElevated,
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: Icon(f.iconData, color: theme.textPrimary, size: 18),
-                  ),
-                  title: Text(
-                    f.name,
-                    style: TextStyle(
-                      fontWeight: isCurrent ? FontWeight.w700 : FontWeight.w500,
-                      color: theme.textPrimary,
-                    ),
-                  ),
-                  trailing: isCurrent
-                      ? const Icon(Icons.check_rounded, size: 20)
-                      : null,
-                  onTap: () {
-                    controller.moveNoteToFolder(widget.noteId, f.id);
-                    setState(() {
-                      _note = controller.notes
-                          .where((n) => n.id == widget.noteId)
-                          .firstOrNull;
-                    });
-                    Navigator.of(context).pop();
-                  },
-                );
-              }),
             ],
           ),
         ),
@@ -763,20 +713,28 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
     final textPrimary = themeController.textPrimary;
     final textSecondary = themeController.textSecondary;
     final borderSubtle = themeController.borderSubtle;
+    final progress = WriterTextFormatter.checklistProgress(_contentCtrl.text);
 
     showModalBottomSheet(
       context: context,
+      isScrollControlled: true,
       backgroundColor: themeController.surfaceCard,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
       ),
       builder: (ctx) {
         return SafeArea(
-          child: Padding(
+          top: false,
+          child: Container(
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.of(ctx).size.height * 0.78,
+            ),
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
+            child: SingleChildScrollView(
+              physics: const BouncingScrollPhysics(),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
                 Center(
                   child: Container(
                     width: 36,
@@ -789,6 +747,47 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
                       borderRadius: BorderRadius.circular(2),
                     ),
                   ),
+                ),
+                ListTile(
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+                  leading: Container(
+                    width: 36,
+                    height: 36,
+                    decoration: BoxDecoration(
+                      color: (isDark ? Colors.white : Colors.black).withValues(
+                        alpha: 0.05,
+                      ),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Icon(
+                      _isChecklistMode
+                          ? Icons.edit_note_rounded
+                          : Icons.checklist_rounded,
+                      size: 19,
+                      color: textPrimary,
+                    ),
+                  ),
+                  title: Text(
+                    _isChecklistMode
+                        ? 'Volver a editor de texto'
+                        : 'Modo Tareas (${progress.checked}/${progress.total})',
+                    style: TextStyle(
+                      fontSize: 14.5,
+                      fontWeight: FontWeight.w600,
+                      color: textPrimary,
+                    ),
+                  ),
+                  subtitle: Text(
+                    _isChecklistMode
+                        ? 'Seguir escribiendo la nota en texto libre'
+                        : 'Ver y marcar tareas interactivas de esta nota',
+                    style: TextStyle(fontSize: 12, color: textSecondary),
+                  ),
+                  onTap: () {
+                    Navigator.of(ctx).pop();
+                    _contentFocus.unfocus();
+                    setState(() => _isChecklistMode = !_isChecklistMode);
+                  },
                 ),
                 ListTile(
                   contentPadding: const EdgeInsets.symmetric(horizontal: 8),
@@ -897,7 +896,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
                   ),
                   onTap: () {
                     Navigator.of(ctx).pop();
-                    NoteHistorySheet.show(context, noteId: note.id);
+                    _showHistory(notesController);
                   },
                 ),
                 ListTile(
@@ -933,7 +932,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
                   ),
                   onTap: () {
                     Navigator.of(ctx).pop();
-                    _switchFolder(notesController, isDark);
+                    _switchFolder(notesController, isDark, note.folderId);
                   },
                 ),
                 Divider(color: borderSubtle, height: 16),
@@ -970,7 +969,8 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
                   },
                 ),
                 const SizedBox(height: 12),
-              ],
+                ],
+              ),
             ),
           ),
         );
@@ -984,20 +984,11 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
     final notesController = Provider.of<NotesController>(context);
     final isDark = themeController.isDarkMode;
 
-    final currentNote =
-        notesController.notes.where((n) => n.id == widget.noteId).firstOrNull ??
-        _note;
+    final currentNote = notesController.notes
+        .where((n) => n.id == widget.noteId)
+        .firstOrNull;
     if (currentNote == null) {
       return const Scaffold(body: Center(child: Text('Nota no encontrada')));
-    }
-
-    // Sincronizar controladores si se restauró una versión desde el historial
-    if (currentNote.title != _titleCtrl.text && !_titleCtrl.selection.isValid) {
-      _titleCtrl.text = currentNote.title;
-    }
-    if (currentNote.content != _contentCtrl.text && !_contentFocus.hasFocus) {
-      _contentCtrl.text = currentNote.content;
-      _contentCtrl.setHighlights(currentNote.highlights);
     }
 
     final currentFolder = notesController.getFolder(currentNote.folderId);
@@ -1007,15 +998,13 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
     final bgPrimary = themeController.bgPrimary;
     final bgCard = themeController.surfaceCard;
 
-    final wordCount = WriterTextFormatter.countWords(
-      stripHighlightDelimiters(_contentCtrl.text),
-    );
+    final wordCount = WriterTextFormatter.countWords(_contentCtrl.text);
 
     return PopScope(
       canPop: true,
       onPopInvokedWithResult: (didPop, result) {
         if (!didPop) return;
-        _cleanupIfEmpty(notesController);
+        _finishEditing(notesController);
       },
       child: CallbackShortcuts(
         bindings: <ShortcutActivator, VoidCallback>{
@@ -1065,7 +1054,11 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
 
                           // Selector de Carpeta en barra superior (Estilo chip compacto y elegante)
                           InkWell(
-                            onTap: () => _switchFolder(notesController, isDark),
+                            onTap: () => _switchFolder(
+                              notesController,
+                              isDark,
+                              currentNote.folderId,
+                            ),
                             borderRadius: BorderRadius.circular(20),
                             child: Container(
                               padding: const EdgeInsets.symmetric(
@@ -1199,13 +1192,34 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
                             ),
                           ),
 
-                          // Barra compacta de #etiquetas y Modo Checklist
-                          _buildTagsAndChecklistBar(
-                            context: context,
-                            note: currentNote,
-                            notesController: notesController,
-                            themeController: themeController,
-                          ),
+                          // Indicador discreto solo si el modo checklist está activo
+                          if (_isChecklistMode)
+                            Padding(
+                              padding: const EdgeInsets.only(bottom: 6),
+                              child: GestureDetector(
+                                onTap: () {
+                                  setState(() => _isChecklistMode = false);
+                                },
+                                child: Row(
+                                  children: [
+                                    Icon(
+                                      Icons.checklist_rounded,
+                                      size: 15,
+                                      color: textSecondary,
+                                    ),
+                                    const SizedBox(width: 6),
+                                    Text(
+                                      'Modo Tareas · Toca para volver a texto',
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w600,
+                                        color: textSecondary,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
 
                           const SizedBox(height: 8),
 
@@ -1524,6 +1538,21 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
     Color bgCard,
     Color borderSubtle,
   ) {
+    Widget drawing;
+    const unavailable = Padding(
+      padding: EdgeInsets.all(16),
+      child: Text('Dibujo no disponible'),
+    );
+    try {
+      drawing = Image.memory(
+        base64Decode(att.data),
+        fit: BoxFit.contain,
+        width: double.infinity,
+        errorBuilder: (_, _, _) => unavailable,
+      );
+    } on FormatException {
+      drawing = unavailable;
+    }
     return Container(
       margin: const EdgeInsets.symmetric(vertical: 6),
       decoration: BoxDecoration(
@@ -1538,12 +1567,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
             padding: const EdgeInsets.all(12),
             child: ClipRRect(
               borderRadius: BorderRadius.circular(10),
-              child: Image.memory(
-                base64Decode(att.data),
-                fit: BoxFit.contain,
-                width: double.infinity,
-                errorBuilder: (_, _, _) => const SizedBox(),
-              ),
+              child: drawing,
             ),
           ),
           Positioned(

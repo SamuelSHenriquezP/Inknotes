@@ -763,9 +763,14 @@ class SecuritySheet extends StatelessWidget {
         borderRadius: BorderRadius.circular(14),
         border: Border.all(color: theme.borderSubtle, width: 1.0),
       ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: children,
+      child: Material(
+        type: MaterialType.transparency,
+        borderRadius: BorderRadius.circular(14),
+        clipBehavior: Clip.antiAlias,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: children,
+        ),
       ),
     );
   }

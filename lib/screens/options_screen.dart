@@ -73,13 +73,17 @@ class _OptionsScreenState extends State<OptionsScreen> {
         title: Text(
           'Opciones',
           style: TextStyle(
-            fontSize: 19,
+            fontSize: 20,
             fontWeight: FontWeight.w800,
             color: theme.textPrimary,
             letterSpacing: -0.3,
           ),
         ),
         centerTitle: false,
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(1),
+          child: Divider(height: 1, thickness: 0.8, color: theme.borderSubtle),
+        ),
         actions: [
           Padding(
             padding: const EdgeInsets.only(right: 12),
@@ -110,60 +114,86 @@ class _OptionsScreenState extends State<OptionsScreen> {
         top: false,
         child: Column(
           children: [
-            // Selector animado de pestañas: Apariencia | Seguridad y respaldo
+            // Cabecera equilibrada y selector de pestañas con aire visual
             Padding(
-              padding: const EdgeInsets.fromLTRB(20, 6, 20, 12),
-              child: Container(
-                height: 44,
-                padding: const EdgeInsets.all(4),
-                decoration: BoxDecoration(
-                  color: theme.surfaceElevated,
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: theme.borderSubtle, width: 1.0),
-                ),
-                child: Stack(
-                  children: [
-                    AnimatedAlign(
-                      duration: const Duration(milliseconds: 230),
-                      curve: Curves.easeOutCubic,
-                      alignment: _selectedTab == 0
-                          ? Alignment.centerLeft
-                          : Alignment.centerRight,
-                      child: FractionallySizedBox(
-                        widthFactor: 0.5,
-                        heightFactor: 1.0,
-                        child: Container(
-                          decoration: BoxDecoration(
-                            color: theme.surfaceCard,
-                            borderRadius: BorderRadius.circular(9),
-                            border: Border.all(
-                              color: theme.borderSubtle,
-                              width: 0.8,
+              padding: const EdgeInsets.fromLTRB(20, 18, 20, 14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Configuración de escritura, estilo visual y protección de notas.',
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      height: 1.35,
+                      color: theme.textSecondary,
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  Container(
+                    height: 48,
+                    padding: const EdgeInsets.all(4),
+                    decoration: BoxDecoration(
+                      color: theme.surfaceElevated,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: theme.borderSubtle, width: 1.0),
+                    ),
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        AnimatedAlign(
+                          duration: const Duration(milliseconds: 230),
+                          curve: Curves.easeOutCubic,
+                          alignment: _selectedTab == 0
+                              ? Alignment.centerLeft
+                              : Alignment.centerRight,
+                          child: FractionallySizedBox(
+                            widthFactor: 0.5,
+                            heightFactor: 1.0,
+                            child: Container(
+                              decoration: BoxDecoration(
+                                color: theme.surfaceCard,
+                                borderRadius: BorderRadius.circular(10),
+                                border: Border.all(
+                                  color: theme.borderSubtle,
+                                  width: 0.9,
+                                ),
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: Colors.black.withValues(
+                                      alpha: isDark ? 0.25 : 0.05,
+                                    ),
+                                    blurRadius: 6,
+                                    offset: const Offset(0, 2),
+                                  ),
+                                ],
+                              ),
                             ),
                           ),
                         ),
-                      ),
-                    ),
-                    Row(
-                      children: [
-                        _buildSegmentItem(
-                          theme: theme,
-                          index: 0,
-                          icon: Icons.palette_outlined,
-                          label: 'Apariencia',
-                        ),
-                        _buildSegmentItem(
-                          theme: theme,
-                          index: 1,
-                          icon: Icons.shield_outlined,
-                          label: 'Seguridad',
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            _buildSegmentItem(
+                              theme: theme,
+                              index: 0,
+                              icon: Icons.palette_outlined,
+                              label: 'Apariencia',
+                            ),
+                            _buildSegmentItem(
+                              theme: theme,
+                              index: 1,
+                              icon: Icons.shield_outlined,
+                              label: 'Seguridad',
+                            ),
+                          ],
                         ),
                       ],
                     ),
-                  ],
-                ),
+                  ),
+                ],
               ),
-            ).animate().fadeIn(duration: 240.ms).slideY(begin: -0.05, end: 0),
+            ).animate().fadeIn(duration: 240.ms).slideY(begin: -0.04, end: 0),
+            Divider(height: 1, thickness: 0.8, color: theme.borderSubtle),
 
             Expanded(
               child: AnimatedSwitcher(
@@ -220,12 +250,16 @@ class _OptionsScreenState extends State<OptionsScreen> {
           children: [
             Icon(icon, size: 17, color: fg),
             const SizedBox(width: 6),
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: isSelected ? FontWeight.w800 : FontWeight.w600,
-                color: fg,
+            Flexible(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: isSelected ? FontWeight.w800 : FontWeight.w600,
+                  color: fg,
+                ),
               ),
             ),
           ],

@@ -111,9 +111,10 @@ void main() {
   testWidgets(
     'legacy voice attachments keep their note without player or microphone',
     (tester) async {
+      SharedPreferences.setMockInitialValues({'ink_notes_notes': '[]'});
       GoogleFonts.config.allowRuntimeFetching = false;
       final notes = NotesController();
-      await tester.runAsync(() => notes.ready);
+      await notes.ready;
       final note = notes.createNote(
         title: 'Anterior',
         content: 'Mi texto se conserva',
@@ -144,7 +145,7 @@ void main() {
       expect(find.text('Mi texto se conserva'), findsOneWidget);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
-      await tester.runAsync(notes.flushPendingChanges);
+      await notes.flushPendingChanges();
       expect(
         notes.notes.firstWhere((n) => n.id == note.id).attachments.single.data,
         'audio_payload_old',

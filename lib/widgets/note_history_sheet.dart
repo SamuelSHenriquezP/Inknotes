@@ -11,8 +11,8 @@ class NoteHistorySheet extends StatelessWidget {
 
   const NoteHistorySheet({super.key, required this.noteId});
 
-  static Future<void> show(BuildContext context, {required String noteId}) {
-    return showModalBottomSheet(
+  static Future<bool?> show(BuildContext context, {required String noteId}) {
+    return showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
@@ -56,7 +56,7 @@ class NoteHistorySheet extends StatelessWidget {
             onPressed: () {
               controller.restoreSnapshot(noteId, snapshot);
               Navigator.of(ctx).pop(); // Cierra diálogo
-              Navigator.of(context).pop(); // Cierra hoja de historial
+              Navigator.of(context).pop(true); // Cierra hoja de historial
             },
             style: ElevatedButton.styleFrom(
               backgroundColor: theme.accentColor,
@@ -232,28 +232,31 @@ class NoteHistorySheet extends StatelessWidget {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Historial de Versiones',
-                      style: TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.w800,
-                        color: textPrimary,
-                        letterSpacing: -0.3,
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Historial de Versiones',
+                        style: TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.w800,
+                          color: textPrimary,
+                          letterSpacing: -0.3,
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      '${history.length} punto(s) de restauración',
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: textSecondary,
+                      const SizedBox(height: 2),
+                      Text(
+                        '${history.length} punto(s) de restauración',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: textSecondary,
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
+                const SizedBox(width: 8),
                 Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [

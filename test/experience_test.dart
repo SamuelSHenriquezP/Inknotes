@@ -7,6 +7,19 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
+  test('an early flush waits for stored notes to finish loading', () async {
+    const saved = '[{"id":"original","content":"Literal *"}]';
+    SharedPreferences.setMockInitialValues({'ink_notes_notes': saved});
+    final notes = NotesController();
+    addTearDown(notes.dispose);
+    await notes.flushPendingChanges();
+
+    final reopened = NotesController();
+    addTearDown(reopened.dispose);
+    await reopened.ready;
+    expect(reopened.notes.single.content, 'Literal *');
+  });
+
   test('clearing all data remains empty after reopening', () async {
     final notes = NotesController();
     await notes.ready;

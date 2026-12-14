@@ -130,14 +130,19 @@ class _DashboardScreenState extends State<DashboardScreen>
 
     showModalBottomSheet(
       context: context,
+      isScrollControlled: true,
       backgroundColor: bgCard,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
       ),
       builder: (ctx) {
         return SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
+          top: false,
+          child: Container(
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.of(ctx).size.height * 0.78,
+            ),
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -178,71 +183,79 @@ class _DashboardScreenState extends State<DashboardScreen>
                 const SizedBox(height: 10),
                 Divider(color: borderSubtle, height: 1),
                 const SizedBox(height: 6),
-                ListTile(
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 8),
-                  leading: Container(
-                    width: 36,
-                    height: 36,
-                    decoration: BoxDecoration(
-                      color: (isDark ? Colors.white : Colors.black).withValues(alpha: 0.05),
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: Icon(Icons.home_outlined, size: 20, color: textPrimary),
-                  ),
-                  title: Text(
-                    'Notas principales (Sin carpeta)',
-                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: textPrimary),
-                  ),
-                  onTap: () {
-                    final idsToMove = Set<String>.from(_selectedNoteIds);
-                    _clearSelection();
-                    controller.moveNotesToFolder(idsToMove, null);
-                    Navigator.of(ctx).pop();
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                        content: Text(count == 1 ? 'Nota movida a notas principales' : '$count notas movidas a notas principales'),
-                        behavior: SnackBarBehavior.floating,
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                        duration: const Duration(seconds: 2),
+                Flexible(
+                  child: ListView(
+                    shrinkWrap: true,
+                    physics: const BouncingScrollPhysics(),
+                    children: [
+                      ListTile(
+                        contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+                        leading: Container(
+                          width: 36,
+                          height: 36,
+                          decoration: BoxDecoration(
+                            color: (isDark ? Colors.white : Colors.black).withValues(alpha: 0.05),
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Icon(Icons.home_outlined, size: 20, color: textPrimary),
+                        ),
+                        title: Text(
+                          'Notas principales (Sin carpeta)',
+                          style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: textPrimary),
+                        ),
+                        onTap: () {
+                          final idsToMove = Set<String>.from(_selectedNoteIds);
+                          _clearSelection();
+                          controller.moveNotesToFolder(idsToMove, null);
+                          Navigator.of(ctx).pop();
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(count == 1 ? 'Nota movida a notas principales' : '$count notas movidas a notas principales'),
+                              behavior: SnackBarBehavior.floating,
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                              duration: const Duration(seconds: 2),
+                            ),
+                          );
+                        },
                       ),
-                    );
-                  },
+                      ...controller.folders.map((f) => ListTile(
+                        contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+                        leading: Container(
+                          width: 36,
+                          height: 36,
+                          decoration: BoxDecoration(
+                            color: (isDark ? Colors.white : Colors.black).withValues(alpha: 0.05),
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Icon(f.iconData, size: 20, color: textPrimary),
+                        ),
+                        title: Text(
+                          f.name,
+                          style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: textPrimary),
+                        ),
+                        subtitle: Text(
+                          '${controller.getCountForFolder(f.id)} notas',
+                          style: TextStyle(fontSize: 11.5, color: textSecondary),
+                        ),
+                        onTap: () {
+                          final idsToMove = Set<String>.from(_selectedNoteIds);
+                          _clearSelection();
+                          controller.moveNotesToFolder(idsToMove, f.id);
+                          Navigator.of(ctx).pop();
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(count == 1 ? 'Nota movida a "${f.name}"' : '$count notas movidas a "${f.name}"'),
+                              behavior: SnackBarBehavior.floating,
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                              duration: const Duration(seconds: 2),
+                            ),
+                          );
+                        },
+                      )),
+                      const SizedBox(height: 10),
+                    ],
+                  ),
                 ),
-                ...controller.folders.map((f) => ListTile(
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 8),
-                  leading: Container(
-                    width: 36,
-                    height: 36,
-                    decoration: BoxDecoration(
-                      color: (isDark ? Colors.white : Colors.black).withValues(alpha: 0.05),
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: Icon(f.iconData, size: 20, color: textPrimary),
-                  ),
-                  title: Text(
-                    f.name,
-                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: textPrimary),
-                  ),
-                  subtitle: Text(
-                    '${controller.getCountForFolder(f.id)} notas',
-                    style: TextStyle(fontSize: 11.5, color: textSecondary),
-                  ),
-                  onTap: () {
-                    final idsToMove = Set<String>.from(_selectedNoteIds);
-                    _clearSelection();
-                    controller.moveNotesToFolder(idsToMove, f.id);
-                    Navigator.of(ctx).pop();
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                        content: Text(count == 1 ? 'Nota movida a "${f.name}"' : '$count notas movidas a "${f.name}"'),
-                        behavior: SnackBarBehavior.floating,
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                        duration: const Duration(seconds: 2),
-                      ),
-                    );
-                  },
-                )),
-                const SizedBox(height: 10),
               ],
             ),
           ),

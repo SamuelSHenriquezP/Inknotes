@@ -217,28 +217,33 @@ class ThemeSheet extends StatelessWidget {
                         width: isSelected ? 1.6 : 1.0,
                       ),
                     ),
-                    child: ListTile(
-                      contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 2,
-                      ),
-                      onTap: () => themeController.setFontFamily(font),
-                      title: Text(
-                        font.label,
-                        style: font.textStyle(
-                          fontSize: 16,
-                          color: textPrimary,
-                          fontWeight:
-                              isSelected ? FontWeight.w700 : FontWeight.w500,
+                    child: Material(
+                      type: MaterialType.transparency,
+                      borderRadius: BorderRadius.circular(AppTheme.cardRadius),
+                      clipBehavior: Clip.antiAlias,
+                      child: ListTile(
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 2,
                         ),
+                        onTap: () => themeController.setFontFamily(font),
+                        title: Text(
+                          font.label,
+                          style: font.textStyle(
+                            fontSize: 16,
+                            color: textPrimary,
+                            fontWeight:
+                                isSelected ? FontWeight.w700 : FontWeight.w500,
+                          ),
+                        ),
+                        subtitle: Text(
+                          font.category,
+                          style: TextStyle(fontSize: 11, color: textSecondary),
+                        ),
+                        trailing: isSelected
+                            ? Icon(Icons.check_rounded, color: accent, size: 20)
+                            : null,
                       ),
-                      subtitle: Text(
-                        font.category,
-                        style: TextStyle(fontSize: 11, color: textSecondary),
-                      ),
-                      trailing: isSelected
-                          ? Icon(Icons.check_rounded, color: accent, size: 20)
-                          : null,
                     ),
                   );
                 }).toList(),

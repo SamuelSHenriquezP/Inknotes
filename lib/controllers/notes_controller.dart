@@ -151,6 +151,7 @@ class NotesController extends ChangeNotifier {
   FilterType _filterType = FilterType.all;
 
   Timer? _saveDebounceTimer;
+  Future<void>? _pendingStorageWrite;
 
   List<FolderModel> get folders => _folders;
   List<NoteModel> get notes =>
@@ -270,19 +271,7 @@ class NotesController extends ChangeNotifier {
         );
         bool needsSave = previousCount != _notes.length;
         for (int i = 0; i < _notes.length; i++) {
-          var n = _notes[i];
-          if (n.content.contains('==') || n.content.contains('*')) {
-            final cleaned = cleanMarkdownDelimiters(
-              n.content,
-              existing: n.highlights,
-            );
-            n = n.copyWith(
-              content: cleaned.text,
-              highlights: cleaned.highlights,
-            );
-            _notes[i] = n;
-            needsSave = true;
-          }
+          final n = _notes[i];
           if (n.id == 'note_welcome') {
             const oldBullet =
                 '• Graba notas de voz directas con reproductor integrado.\n';
@@ -960,6 +949,11 @@ class NotesController extends ChangeNotifier {
       _notes[index] = note.copyWith(
         title: snapshot.title,
         content: snapshot.content,
+        highlights: updateHighlightsOnTextChange(
+          oldText: note.content,
+          newText: snapshot.content,
+          highlights: note.highlights,
+        ),
         history: historyList,
         updatedAt: DateTime.now(),
       );
@@ -1152,12 +1146,8 @@ class NotesController extends ChangeNotifier {
     _selectedFolderId = null;
     _selectedTagFilter = null;
     notifyListeners();
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(_keyFolders, jsonEncode([]));
-      await prefs.setString(_keyNotes, jsonEncode([]));
-      await HomeWidgetBridge.refresh();
-    } catch (_) {}
+    _saveDebounceTimer?.cancel();
+    await _save(autoBackup: false);
   }
 
   void _scheduleSave() {
@@ -1165,25 +1155,37 @@ class NotesController extends ChangeNotifier {
     _saveDebounceTimer = Timer(const Duration(milliseconds: 500), _save);
   }
 
-  Future<void> _save() async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(
-        _keyFolders,
-        jsonEncode(_folders.map((f) => f.toMap()).toList()),
-      );
-      await prefs.setString(
-        _keyNotes,
-        jsonEncode(_notes.map((n) => n.toMap()).toList()),
-      );
-      await HomeWidgetBridge.refresh();
-      if (_autoBackupEnabled) {
-        await runAutoBackupNow();
-      }
-    } catch (_) {}
+  Future<void> _save({bool autoBackup = true}) {
+    final folders = List<FolderModel>.of(_folders);
+    final notes = List<NoteModel>.of(_notes);
+    Future<void> write() async {
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setString(
+          _keyFolders,
+          jsonEncode(folders.map((f) => f.toMap()).toList()),
+        );
+        await prefs.setString(
+          _keyNotes,
+          jsonEncode(notes.map((n) => n.toMap()).toList()),
+        );
+        HomeWidgetBridge.refresh().ignore();
+        if (autoBackup && _autoBackupEnabled) {
+          await runAutoBackupNow();
+        }
+      } catch (_) {}
+    }
+
+    final pending = _pendingStorageWrite;
+    final next = pending == null ? write() : pending.then((_) => write());
+    _pendingStorageWrite = next;
+    return next.whenComplete(() {
+      if (identical(_pendingStorageWrite, next)) _pendingStorageWrite = null;
+    });
   }
 
   Future<void> flushPendingChanges() async {
+    if (_isLoading) await ready;
     _saveDebounceTimer?.cancel();
     await _save();
   }

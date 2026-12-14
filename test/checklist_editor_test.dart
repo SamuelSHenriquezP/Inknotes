@@ -19,7 +19,9 @@ void main() {
       ChangeNotifierProvider(create: (_) => ThemeController()),
     ], child: MaterialApp(home: NoteEditorScreen(noteId: note.id))));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Tareas 1/2'));
+    await tester.tap(find.byIcon(Icons.more_vert_rounded));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Modo Tareas (1/2)'));
     await tester.pumpAndSettle();
     expect(find.byType(CheckboxListTile), findsNWidgets(2));
     expect(find.text('Una reflexión'), findsOneWidget);

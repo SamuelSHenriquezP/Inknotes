@@ -6,7 +6,6 @@ import '../models/note_model.dart';
 import '../models/folder_model.dart';
 import '../models/note_attachment_model.dart';
 import '../formatters/writer_text_formatter.dart';
-import '../formatters/highlighted_text_controller.dart';
 import '../controllers/theme_controller.dart';
 import '../controllers/security_controller.dart';
 import 'checklist_quick_sheet.dart';
@@ -48,9 +47,7 @@ class NoteCard extends StatelessWidget {
     final textSecondary = themeController.textSecondary;
     final borderSubtle = themeController.borderSubtle;
 
-    final wordCount = WriterTextFormatter.countWords(
-      stripHighlightDelimiters(note.content),
-    );
+    final wordCount = WriterTextFormatter.countWords(note.content);
     final formattedDate = WriterTextFormatter.formatSpanishRelativeDate(
       note.updatedAt,
     );
@@ -315,19 +312,15 @@ class NoteCard extends StatelessWidget {
       );
     }
 
-    return Text.rich(
-      buildHighlightedTextSpan(
-        text: note.content,
-        highlights: note.highlights,
-        isDark: isDark,
-        baseStyle: TextStyle(
-          fontSize: fontSize,
-          color: textSecondary,
-          height: 1.35,
-        ),
-      ),
+    return Text(
+      note.content.trim(),
       maxLines: maxTextLines,
       overflow: TextOverflow.ellipsis,
+      style: TextStyle(
+        fontSize: fontSize,
+        color: textSecondary,
+        height: 1.35,
+      ),
     );
   }
 
@@ -725,8 +718,12 @@ class NoteCard extends StatelessWidget {
     final hasChecklist = WriterTextFormatter.hasChecklist(note.content);
     showModalBottomSheet(
       context: context,
+      isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (_) => Container(
+      builder: (ctx) => Container(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.of(ctx).size.height * 0.78,
+        ),
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
         decoration: BoxDecoration(
           color: theme.surfaceCard,
@@ -737,9 +734,11 @@ class NoteCard extends StatelessWidget {
         ),
         child: SafeArea(
           top: false,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
+          child: SingleChildScrollView(
+            physics: const BouncingScrollPhysics(),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
               Container(
                 width: 36,
                 height: 4,
@@ -831,7 +830,8 @@ class NoteCard extends StatelessWidget {
                   _confirmDelete(context);
                 },
               ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

@@ -155,17 +155,26 @@ CleanedHighlightText cleanMarkdownDelimiters(
   );
 }
 
+bool _splitsSurrogatePair(String text, int offset) {
+  if (offset <= 0 || offset >= text.length) return false;
+  final before = text.codeUnitAt(offset - 1);
+  final after = text.codeUnitAt(offset);
+  return before >= 0xD800 &&
+      before <= 0xDBFF &&
+      after >= 0xDC00 &&
+      after <= 0xDFFF;
+}
+
+Iterable<NoteHighlightModel> _boundedHighlights(
+  List<NoteHighlightModel> highlights,
+  int textLength,
+) => highlights
+    .where((h) => h.start >= 0 && h.start < textLength && h.end > h.start)
+    .map((h) => h.end > textLength ? h.copyWith(end: textLength) : h);
+
 /// Une resaltados contiguos o solapados del mismo estilo y los ordena por inicio
 List<NoteHighlightModel> mergeHighlights(List<NoteHighlightModel> list, int maxLen) {
-  if (list.isEmpty) return const [];
-
-  final valid = list
-      .where((h) => h.start < maxLen && h.end > h.start && h.start >= 0)
-      .map((h) => h.copyWith(
-            start: h.start.clamp(0, maxLen),
-            end: h.end.clamp(0, maxLen),
-          ))
-      .toList()
+  final valid = _boundedHighlights(list, maxLen).toList()
     ..sort((a, b) => a.start.compareTo(b.start));
 
   if (valid.length <= 1) return valid;
@@ -220,7 +229,7 @@ List<NoteHighlightModel> updateHighlightsOnTextChange({
 
   final List<NoteHighlightModel> updated = [];
 
-  for (final h in highlights) {
+  for (final h in _boundedHighlights(highlights, oldText.length)) {
     final start = h.start;
     final end = h.end;
 
@@ -269,8 +278,14 @@ List<InlineSpan> buildStyledSpans({
   final effectiveBase = baseStyle ?? const TextStyle();
 
   final len = text.length;
-  final valid = highlights
-      .where((h) => h.start < len && h.end > h.start && h.start >= 0)
+  final valid = _boundedHighlights(highlights, len)
+      .map((h) {
+        final start = _splitsSurrogatePair(text, h.start) ? h.start - 1 : h.start;
+        final end = _splitsSurrogatePair(text, h.end) ? h.end + 1 : h.end;
+        return start == h.start && end == h.end
+            ? h
+            : h.copyWith(start: start, end: end);
+      })
       .toList();
 
   if (valid.isEmpty) {
@@ -279,8 +294,8 @@ List<InlineSpan> buildStyledSpans({
 
   final Set<int> boundaries = {0, len};
   for (final h in valid) {
-    boundaries.add(h.start.clamp(0, len));
-    boundaries.add(h.end.clamp(0, len));
+    boundaries.add(h.start);
+    boundaries.add(h.end);
   }
   final sortedBoundaries = boundaries.toList()..sort();
 
@@ -334,7 +349,7 @@ class HighlightedTextEditingController extends TextEditingController {
     super.text,
     List<NoteHighlightModel>? highlights,
     this.isDark = false,
-  }) : highlights = List.from(highlights ?? []);
+  }) : highlights = mergeHighlights(highlights ?? const [], text?.length ?? 0);
 
   void setHighlights(List<NoteHighlightModel> newHighlights) {
     highlights = mergeHighlights(newHighlights, text.length);
@@ -551,7 +566,7 @@ List<InlineSpan> parseMarkdownSpans({
   );
 }
 
-/// Renderiza TextSpan para las tarjetas de notas o vistas estáticas sin ningún carácter de código
+/// Renderiza el texto literal con sus estilos guardados.
 TextSpan buildHighlightedTextSpan({
   required String text,
   required List<NoteHighlightModel> highlights,
@@ -560,16 +575,6 @@ TextSpan buildHighlightedTextSpan({
 }) {
   if (text.isEmpty) {
     return TextSpan(text: text, style: baseStyle);
-  }
-
-  if (text.contains('==') || text.contains('*')) {
-    final cleaned = cleanMarkdownDelimiters(text, existing: highlights);
-    return buildHighlightedTextSpan(
-      text: cleaned.text,
-      highlights: cleaned.highlights,
-      baseStyle: baseStyle,
-      isDark: isDark,
-    );
   }
 
   final spans = buildStyledSpans(
